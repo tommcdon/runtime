@@ -49,16 +49,16 @@ public:
     // debugger as a possible step-in destination (see DebuggerTraceCall).
     //
     // HiddenFromDebugger is for runtime-internal callbacks. Nested reverse
-    // P/Invokes, including class constructors, are also hidden unless they
-    // explicitly restore visibility. Callbacks that may run user code may need
-    // VisibleEvenIfNested, but callers should account for internal-only paths.
+    // P/Invokes using InheritDebuggerVisibility, including class constructors,
+    // remain hidden. Callbacks that explicitly dispatch to user code should
+    // use VisibleEvenIfNested; internal helpers should inherit visibility.
     // VisibleEvenIfNested restores visibility for the duration of the call; nested
     // callbacks inherit it, including runtime-internal ones, unless they use
     // HiddenFromDebugger. Only InvokeThrowing and InvokeThrowing_Ret apply non-default
     // visibility; InvokeDirect and InvokeDirect_Ret ignore it (checked builds assert).
     enum DebuggerVisibility
     {
-        VisibleToDebugger,
+        InheritDebuggerVisibility,
         HiddenFromDebugger,
         VisibleEvenIfNested,
     };
@@ -80,7 +80,7 @@ private:
         {
             LIMITED_METHOD_CONTRACT;
             t_fDebuggerTraceCallsHidden = visibility == HiddenFromDebugger ||
-                (visibility == VisibleToDebugger && _fPrevious);
+                (visibility == InheritDebuggerVisibility && _fPrevious);
         }
 
         ~DebuggerHiddenHolder()
@@ -92,7 +92,7 @@ private:
 #endif // DEBUGGING_SUPPORTED
 
 public:
-    explicit UnmanagedCallersOnlyCaller(BinderMethodID id, DebuggerVisibility debuggerVisibility = VisibleToDebugger)
+    explicit UnmanagedCallersOnlyCaller(BinderMethodID id, DebuggerVisibility debuggerVisibility = InheritDebuggerVisibility)
         : _pMD{}
         , _debuggerVisibility{ debuggerVisibility }
     {
@@ -240,7 +240,7 @@ public:
 
         _ASSERTE(_pMD->GetModule()->IsSystem());
         // The callee may unwind through this frame, so non-default debugger visibility is not supported here.
-        _ASSERTE(_debuggerVisibility == VisibleToDebugger);
+        _ASSERTE(_debuggerVisibility == InheritDebuggerVisibility);
 
         OVERRIDE_TYPE_LOAD_LEVEL_LIMIT(CLASS_LOADED);
 
@@ -271,7 +271,7 @@ public:
         CONTRACTL_END;
 
         _ASSERTE(_pMD->GetModule()->IsSystem());
-        _ASSERTE(_debuggerVisibility == VisibleToDebugger);
+        _ASSERTE(_debuggerVisibility == InheritDebuggerVisibility);
 
         OVERRIDE_TYPE_LOAD_LEVEL_LIMIT(CLASS_LOADED);
 

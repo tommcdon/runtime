@@ -3266,7 +3266,9 @@ void AppDomain::OnUnhandledException(OBJECTREF* pThrowable)
 
     EX_TRY
     {
-        UnmanagedCallersOnlyCaller raiseEvent(METHOD__APPCONTEXT__ON_UNHANDLED_EXCEPTION);
+        UnmanagedCallersOnlyCaller raiseEvent(
+            METHOD__APPCONTEXT__ON_UNHANDLED_EXCEPTION,
+            UnmanagedCallersOnlyCaller::VisibleEvenIfNested);
         raiseEvent.InvokeThrowing(pThrowable);
     }
     EX_CATCH
@@ -3289,7 +3291,9 @@ void AppDomain::RaiseExitProcessEvent()
 
     _ASSERTE (GetThread()->PreemptiveGCDisabled());
 
-    UnmanagedCallersOnlyCaller onProcessExit(METHOD__APPCONTEXT__ON_PROCESS_EXIT);
+    UnmanagedCallersOnlyCaller onProcessExit(
+        METHOD__APPCONTEXT__ON_PROCESS_EXIT,
+        UnmanagedCallersOnlyCaller::VisibleEvenIfNested);
     onProcessExit.InvokeThrowing();
 }
 
@@ -3504,7 +3508,9 @@ Assembly* AppDomain::RaiseTypeResolveEventThrowing(Assembly* pAssembly, LPCSTR s
     if (pAssembly != NULL)
         gc.AssemblyRef = (ASSEMBLYREF)pAssembly->GetExposedObject();
 
-    UnmanagedCallersOnlyCaller onTypeResolve(METHOD__ASSEMBLYLOADCONTEXT__ON_TYPE_RESOLVE);
+    UnmanagedCallersOnlyCaller onTypeResolve(
+        METHOD__ASSEMBLYLOADCONTEXT__ON_TYPE_RESOLVE,
+        UnmanagedCallersOnlyCaller::VisibleEvenIfNested);
     onTypeResolve.InvokeThrowing(&gc.AssemblyRef, szName, &gc.ResultRef);
 
     if (gc.ResultRef != NULL)
@@ -3555,7 +3561,9 @@ Assembly* AppDomain::RaiseResourceResolveEvent(Assembly* pAssembly, LPCSTR szNam
     if (pAssembly != NULL)
         gc.AssemblyRef=(ASSEMBLYREF)pAssembly->GetExposedObject();
 
-    UnmanagedCallersOnlyCaller onResourceResolve(METHOD__ASSEMBLYLOADCONTEXT__ON_RESOURCE_RESOLVE);
+    UnmanagedCallersOnlyCaller onResourceResolve(
+        METHOD__ASSEMBLYLOADCONTEXT__ON_RESOURCE_RESOLVE,
+        UnmanagedCallersOnlyCaller::VisibleEvenIfNested);
     onResourceResolve.InvokeThrowing(&gc.AssemblyRef, szName, &gc.ResultRef);
     if (gc.ResultRef != NULL)
     {
@@ -3613,7 +3621,9 @@ AppDomain::RaiseAssemblyResolveEvent(
             gc.AssemblyRef=(ASSEMBLYREF)pSpec->GetParentAssembly()->GetExposedObject();
         }
 
-        UnmanagedCallersOnlyCaller onAssemblyResolve(METHOD__ASSEMBLYLOADCONTEXT__ON_ASSEMBLY_RESOLVE);
+        UnmanagedCallersOnlyCaller onAssemblyResolve(
+            METHOD__ASSEMBLYLOADCONTEXT__ON_ASSEMBLY_RESOLVE,
+            UnmanagedCallersOnlyCaller::VisibleEvenIfNested);
         onAssemblyResolve.InvokeThrowing(&gc.AssemblyRef, ssName.GetUnicode(), &gc.ResultRef);
 
         if (gc.ResultRef != NULL)
@@ -3949,7 +3959,9 @@ HRESULT RuntimeInvokeHostAssemblyResolver(INT_PTR pAssemblyLoadContextToBindWith
             // This is not invoked for TPA Binder since it always returns NULL.
             tracer.GoToStage(BinderTracing::ResolutionAttemptedOperation::Stage::AssemblyLoadContextLoad);
 
-            UnmanagedCallersOnlyCaller methLoadAssembly(METHOD__ASSEMBLYLOADCONTEXT__RESOLVE);
+            UnmanagedCallersOnlyCaller methLoadAssembly(
+                METHOD__ASSEMBLYLOADCONTEXT__RESOLVE,
+                UnmanagedCallersOnlyCaller::VisibleEvenIfNested);
             methLoadAssembly.InvokeThrowing(pAssemblyLoadContextToBindWithin, &_gcRefs.oRefAssemblyName, &_gcRefs.oRefLoadedAssembly);
             if (_gcRefs.oRefLoadedAssembly != NULL)
             {
@@ -4007,7 +4019,9 @@ HRESULT RuntimeInvokeHostAssemblyResolver(INT_PTR pAssemblyLoadContextToBindWith
             // Finally, setup arguments for invocation
             tracer.GoToStage(BinderTracing::ResolutionAttemptedOperation::Stage::AssemblyLoadContextResolvingEvent);
 
-            UnmanagedCallersOnlyCaller methResolveUsingEvent(METHOD__ASSEMBLYLOADCONTEXT__RESOLVEUSINGEVENT);
+            UnmanagedCallersOnlyCaller methResolveUsingEvent(
+                METHOD__ASSEMBLYLOADCONTEXT__RESOLVEUSINGEVENT,
+                UnmanagedCallersOnlyCaller::VisibleEvenIfNested);
             methResolveUsingEvent.InvokeThrowing(pAssemblyLoadContextToBindWithin, &_gcRefs.oRefAssemblyName, &_gcRefs.oRefLoadedAssembly);
             if (_gcRefs.oRefLoadedAssembly != NULL)
             {

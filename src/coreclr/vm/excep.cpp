@@ -244,7 +244,9 @@ STRINGREF GetExceptionMessage(OBJECTREF throwable)
     GCPROTECT_BEGIN(gc);
 
     // Call Object.ToString(). Note that exceptions do not have to inherit from System.Exception
-    UnmanagedCallersOnlyCaller callToString(METHOD__RUNTIME_HELPERS__CALL_TO_STRING);
+    UnmanagedCallersOnlyCaller callToString(
+        METHOD__RUNTIME_HELPERS__CALL_TO_STRING,
+        UnmanagedCallersOnlyCaller::VisibleEvenIfNested);
     callToString.InvokeThrowing(&gc.throwable, &gc.pString);
 
     GCPROTECT_END();
