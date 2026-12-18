@@ -574,6 +574,10 @@ COM_METHOD ProfToEEInterfaceImpl::QueryInterface(REFIID id, void ** pInterface)
     {
         *pInterface = static_cast<ICorProfilerInfo15 *>(this);
     }
+    else if (id == IID_ICorProfilerInfo16)
+    {
+        *pInterface = static_cast<ICorProfilerInfo16 *>(this);
+    }
     else if (id == IID_IUnknown)
     {
         *pInterface = static_cast<IUnknown *>(static_cast<ICorProfilerInfo *>(this));
@@ -10104,6 +10108,197 @@ HRESULT ProfToEEInterfaceImpl::GetFunctionLeave3Info(FunctionID functionId,     
 
 //---------------------------------------------------------------------------------------
 //
+// GetFunctionAsyncInfo describes how a FunctionID relates to Runtime Async.
+//
+// Arguments:
+//      * functionId - [in] FunctionID to inspect
+//      * pdwFlags - [out] COR_PRF_FUNCTION_ASYNC_FLAGS for the function
+//      * pCounterpartFunctionId - [out, optional] The other variant of the method, if it
+//                                 has been created, otherwise 0
+//
+// Return Value:
+//      HRESULT indicating success or failure.
+//
+
+HRESULT ProfToEEInterfaceImpl::GetFunctionAsyncInfo(FunctionID functionId,
+                                                    DWORD * pdwFlags,
+                                                    FunctionID * pCounterpartFunctionId)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        MODE_ANY;
+        EE_THREAD_NOT_REQUIRED;
+        CAN_TAKE_LOCK;
+    }
+    CONTRACTL_END;
+
+    PROFILER_TO_CLR_ENTRYPOINT_SYNC_EX(kP2EEAllowableAfterAttach,
+        (LF_CORPROF,
+         LL_INFO1000,
+         "**PROF: GetFunctionAsyncInfo 0x%p.\n",
+         (void*)functionId));
+
+    if ((functionId == 0) || (pdwFlags == NULL))
+    {
+        return E_INVALIDARG;
+    }
+
+    MethodDesc * pMD = FunctionIdToMethodDesc(functionId);
+    DWORD flags = COR_PRF_FUNCTION_ASYNC_NONE;
+    MethodDesc * pCounterpart = NULL;
+
+    HRESULT hr = S_OK;
+    EX_TRY
+    {
+        if (pMD->IsAsyncMethod())
+        {
+            flags |= COR_PRF_FUNCTION_ASYNC_CALL;
+        }
+
+        if (pMD->IsAsyncVariantMethod())
+        {
+            flags |= COR_PRF_FUNCTION_ASYNC_VARIANT;
+        }
+
+        if (pMD->IsAsyncThunkMethod())
+        {
+            flags |= COR_PRF_FUNCTION_ASYNC_THUNK;
+        }
+
+        if (pMD->IsDynamicMethod() && pMD->AsDynamicMethodDesc()->IsAsyncResumptionStub())
+        {
+            flags |= COR_PRF_FUNCTION_ASYNC_RESUMPTION_STUB;
+        }
+
+        // Only methods that come in Task-returning/async pairs have a counterpart. Methods that
+        // exist only with the async calling convention, such as AsyncHelpers.Suspend, do not.
+        if (pCounterpartFunctionId != NULL && pMD->HasAsyncMethodData() && !pMD->IsReturnDroppingThunk())
+        {
+            AsyncVariantLookup lookup = AsyncVariantLookup::Ordinary;
+            bool hasPair = false;
+            if (pMD->IsAsyncVariantMethod())
+            {
+                hasPair = true;
+            }
+            else if (!pMD->IsAsyncMethod())
+            {
+                lookup = AsyncVariantLookup::Async;
+                hasPair = true;
+            }
+
+            // Probe the canonical method table first because the associated MethodDesc lookup
+            // does not tolerate a missing counterpart.
+            if (hasPair &&
+                pMD->GetMethodTable()->GetCanonicalMethodTable()->GetParallelMethodDesc(pMD, lookup) != NULL)
+            {
+                pCounterpart = (lookup == AsyncVariantLookup::Async) ?
+                    pMD->GetAsyncVariantNoCreate() :
+                    pMD->GetOrdinaryVariantNoCreate();
+            }
+        }
+    }
+    EX_CATCH_HRESULT(hr);
+
+    if (FAILED(hr))
+    {
+        return hr;
+    }
+
+    *pdwFlags = flags;
+    if (pCounterpartFunctionId != NULL)
+    {
+        *pCounterpartFunctionId = (pCounterpart != NULL) ? MethodDescToFunctionID(pCounterpart) : 0;
+    }
+
+    return S_OK;
+}
+
+//---------------------------------------------------------------------------------------
+//
+// GetELTAsyncState reports whether an ELT3 WithInfo callback resumes or suspends an
+// invocation of a method using the async calling convention.
+//
+// Arguments:
+//      * functionId - [in] FunctionID of the function being inspected by ELT3
+//      * eltInfo - [in] The opaque pointer the ELT3 WithInfo callback passed to the profiler
+//      * pState - [out] COR_PRF_ELT_ASYNC_STATE for the callback
+//      * pContinuation - [out, optional] The continuation object for a resume or suspend,
+//                        otherwise 0. Valid only for the duration of the callback.
+//
+// Return Value:
+//      HRESULT indicating success or failure.
+//
+
+HRESULT ProfToEEInterfaceImpl::GetELTAsyncState(FunctionID functionId,
+                                                COR_PRF_ELT_INFO eltInfo,
+                                                COR_PRF_ELT_ASYNC_STATE * pState,
+                                                ObjectID * pContinuation)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        MODE_ANY;
+        CAN_TAKE_LOCK;
+    }
+    CONTRACTL_END;
+
+    PROFILER_TO_CLR_ENTRYPOINT_SYNC((LF_CORPROF,
+                                    LL_INFO1000,
+                                    "**PROF: GetELTAsyncState.\n"));
+
+    if (!g_profControlBlock.IsMainProfiler(this))
+    {
+        return E_INVALIDARG;
+    }
+
+    if ((functionId == 0) || (eltInfo == 0) || (pState == NULL))
+    {
+        return E_INVALIDARG;
+    }
+
+    COR_PRF_ELT_INFO_INTERNAL * pELTInfo = (COR_PRF_ELT_INFO_INTERNAL *)eltInfo;
+
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+    COR_PRF_ELT_ASYNC_STATE state = COR_PRF_ELT_ASYNC_NONE;
+    LPVOID continuation = ProfileGetAsyncSuspendContinuation(pELTInfo->platformSpecificHandle);
+    if (continuation != NULL)
+    {
+        state = COR_PRF_ELT_ASYNC_SUSPEND;
+    }
+    else
+    {
+        MethodDesc * pMethodDesc = FunctionIdToMethodDesc(functionId);
+        if (pMethodDesc->IsAsyncMethod())
+        {
+            // The loader won't trigger a GC or throw for already loaded argument types.
+            ENABLE_FORBID_GC_LOADER_USE_IN_THIS_SCOPE();
+
+            MetaSig metaSig(pMethodDesc);
+            continuation = ProfileGetAsyncContinuationArg(pELTInfo->platformSpecificHandle, &metaSig);
+            if (continuation != NULL)
+            {
+                state = COR_PRF_ELT_ASYNC_RESUME;
+            }
+        }
+    }
+
+    *pState = state;
+    if (pContinuation != NULL)
+    {
+        *pContinuation = (ObjectID)continuation;
+    }
+
+    return S_OK;
+#else
+    return E_NOTIMPL;
+#endif // TARGET_AMD64 || TARGET_ARM64
+}
+
+//---------------------------------------------------------------------------------------
+//
 // ProfilingGetFunctionTailcall3Info provides frame information of the function ELT callback
 // is inspecting.  It is called either by the profiler or the C helper function.
 //
@@ -10895,6 +11090,9 @@ FCIMPL2(void, ProfileLeave, UINT_PTR clientData, void * platformSpecificHandle)
     _ASSERTE(g_profControlBlock.mainProfilerInfo.pProfInterface->GetLeave3Hook() == NULL);
     _ASSERTE(GetThread()->PreemptiveGCDisabled());
     _ASSERTE(platformSpecificHandle != NULL);
+
+    // Strip the JIT's Runtime Async suspension marker before anything reads the caller SP.
+    ProfileProcessAsyncSuspendMarker(platformSpecificHandle);
 
     // This callback is called from the epilog of a method, without a valid ability to suspend the runtime/take a GC.
     // This means that we cannot trigger a GC.

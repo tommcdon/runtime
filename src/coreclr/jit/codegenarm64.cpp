@@ -5148,11 +5148,12 @@ void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
 //
 // Arguments:
 //     helper - which helper to call. Either CORINFO_HELP_PROF_FCN_LEAVE or CORINFO_HELP_PROF_FCN_TAILCALL
+//     isAsyncSuspend - true if this Leave suspends a Runtime Async method
 //
 // Return Value:
 //     None
 //
-void CodeGen::genProfilingLeaveCallback(unsigned helper)
+void CodeGen::genProfilingLeaveCallback(unsigned helper, bool isAsyncSuspend)
 {
     assert((helper == CORINFO_HELP_PROF_FCN_LEAVE) || (helper == CORINFO_HELP_PROF_FCN_TAILCALL));
 
@@ -5176,9 +5177,10 @@ void CodeGen::genProfilingLeaveCallback(unsigned helper)
 
     gcInfo.gcMarkRegSetNpt(RBM_PROFILER_LEAVE_ARG_FUNC_ID);
 
+    // A Runtime Async suspension Leave is marked by setting bit 0 of the aligned caller SP.
     int callerSPOffset = m_compiler->lvaToCallerSPRelativeOffset(0, isFramePointerUsed());
     genInstrWithConstant(INS_add, EA_PTRSIZE, REG_PROFILER_LEAVE_ARG_CALLER_SP, genFramePointerReg(),
-                         (ssize_t)(-callerSPOffset), REG_PROFILER_LEAVE_ARG_CALLER_SP);
+                         (ssize_t)(-callerSPOffset) + (isAsyncSuspend ? 1 : 0), REG_PROFILER_LEAVE_ARG_CALLER_SP);
 
     gcInfo.gcMarkRegSetNpt(RBM_PROFILER_LEAVE_ARG_CALLER_SP);
 

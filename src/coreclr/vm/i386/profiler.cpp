@@ -331,5 +331,11 @@ LPVOID ProfileArgIterator::GetReturnBufferAddr(void)
     }
 }
 
+// Runtime Async ELT state is not implemented on this platform: the JIT does not mark
+// suspension Leave callbacks here and GetELTAsyncState returns E_NOTIMPL.
+void ProfileProcessAsyncSuspendMarker(void * platformSpecificHandle)
+{
+    LIMITED_METHOD_CONTRACT;
+}
 #endif // PROFILING_SUPPORTED
 

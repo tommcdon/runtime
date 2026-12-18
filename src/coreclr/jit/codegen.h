@@ -546,7 +546,7 @@ protected:
 
 #ifdef PROFILING_SUPPORTED
     void genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed);
-    void genProfilingLeaveCallback(unsigned helper);
+    void genProfilingLeaveCallback(unsigned helper, bool isAsyncSuspend = false);
     void genProfilingLeaveCallbackForAsyncSuspend(regNumber continuationReg);
 #endif // PROFILING_SUPPORTED
 

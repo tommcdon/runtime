@@ -9492,6 +9492,7 @@ void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
 //
 // Arguments:
 //     helper - which helper to call. Either CORINFO_HELP_PROF_FCN_LEAVE or CORINFO_HELP_PROF_FCN_TAILCALL
+//     isAsyncSuspend - true if this Leave suspends a Runtime Async method
 //
 // Return Value:
 //     None
@@ -9511,7 +9512,7 @@ void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
 //    helper == CORINFO_HELP_PROF_FCN_TAILCALL: Only argument registers are preserved.
 // 5. The helper pops the FunctionIDOrClientID argument from the stack.
 //
-void CodeGen::genProfilingLeaveCallback(unsigned helper)
+void CodeGen::genProfilingLeaveCallback(unsigned helper, bool isAsyncSuspend)
 {
     assert((helper == CORINFO_HELP_PROF_FCN_LEAVE) || (helper == CORINFO_HELP_PROF_FCN_TAILCALL));
 
@@ -9743,11 +9744,12 @@ void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
 //
 // Arguments:
 //     helper - which helper to call. Either CORINFO_HELP_PROF_FCN_LEAVE or CORINFO_HELP_PROF_FCN_TAILCALL
+//     isAsyncSuspend - true if this Leave suspends a Runtime Async method
 //
 // Return Value:
 //     None
 //
-void CodeGen::genProfilingLeaveCallback(unsigned helper)
+void CodeGen::genProfilingLeaveCallback(unsigned helper, bool isAsyncSuspend)
 {
     assert((helper == CORINFO_HELP_PROF_FCN_LEAVE) || (helper == CORINFO_HELP_PROF_FCN_TAILCALL));
 
@@ -9815,6 +9817,12 @@ void CodeGen::genProfilingLeaveCallback(unsigned helper)
         GetEmitter()->emitIns_R_S(INS_lea, EA_PTRSIZE, REG_ARG_1, 0, 0);
     }
 
+    if (isAsyncSuspend)
+    {
+        // Mark a Runtime Async suspension Leave by setting bit 0 of the aligned caller SP.
+        GetEmitter()->emitIns_R_I(INS_or, EA_PTRSIZE, REG_ARG_1, 1);
+    }
+
     // We can use any callee trash register (other than RAX, RCX, RDX) for call target.
     // We use R8 here. This will emit either
     // "call ip-relative 32-bit offset" or
@@ -9846,6 +9854,12 @@ void CodeGen::genProfilingLeaveCallback(unsigned helper)
 
         // lea rdx, [FramePointer + Arg0's offset]
         GetEmitter()->emitIns_R_S(INS_lea, EA_PTRSIZE, REG_ARG_1, 0, 0);
+    }
+
+    if (isAsyncSuspend)
+    {
+        // Mark a Runtime Async suspension Leave by setting bit 0 of the aligned caller SP.
+        GetEmitter()->emitIns_R_I(INS_or, EA_PTRSIZE, REG_ARG_1, 1);
     }
 
     // We can use any callee trash register (other than RAX, RDI, RSI) for call target.

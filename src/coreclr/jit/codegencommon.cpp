@@ -7318,7 +7318,8 @@ void CodeGen::genSwiftErrorReturn(GenTree* treeNode)
 //   A suspension Leave represents the end of a physical execution segment, not
 //   logical method completion. The normal return registers therefore do not
 //   contain a method result, and the ELT info APIs do not report a return value
-//   for methods using the async calling convention.
+//   for methods using the async calling convention. Where supported, the Leave
+//   is marked as a suspension so the VM can report it to profilers.
 //
 void CodeGen::genProfilingLeaveCallbackForAsyncSuspend(regNumber continuationReg)
 {
@@ -7347,7 +7348,7 @@ void CodeGen::genProfilingLeaveCallbackForAsyncSuspend(regNumber continuationReg
     {
         inst_Mov(TYP_REF, REG_ASYNC_CONTINUATION_RET, continuationReg, /* canSkip */ true);
         gcInfo.gcMarkRegPtrVal(REG_ASYNC_CONTINUATION_RET, TYP_REF);
-        genProfilingLeaveCallback(CORINFO_HELP_PROF_FCN_LEAVE);
+        genProfilingLeaveCallback(CORINFO_HELP_PROF_FCN_LEAVE, /* isAsyncSuspend */ true);
         return;
     }
 #endif
@@ -7357,7 +7358,7 @@ void CodeGen::genProfilingLeaveCallbackForAsyncSuspend(regNumber continuationReg
     // Temporarily use the normal return register to carry the continuation across the callback.
     inst_Mov(TYP_REF, REG_INTRET, continuationReg, /* canSkip */ true);
     gcInfo.gcMarkRegPtrVal(REG_INTRET, TYP_REF);
-    genProfilingLeaveCallback(CORINFO_HELP_PROF_FCN_LEAVE);
+    genProfilingLeaveCallback(CORINFO_HELP_PROF_FCN_LEAVE, /* isAsyncSuspend */ true);
     inst_Mov(TYP_REF, REG_ASYNC_CONTINUATION_RET, REG_INTRET, /* canSkip */ true);
     gcInfo.gcMarkRegSetNpt(genRegMask(REG_INTRET));
 }

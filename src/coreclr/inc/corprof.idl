@@ -4358,6 +4358,85 @@ interface ICorProfilerInfo15 : ICorProfilerInfo14
 }
 
 /*
+ * Describes how a FunctionID relates to the method defined in metadata.
+ * Runtime Async can create several FunctionIDs for one metadata method.
+ */
+typedef enum
+{
+    COR_PRF_FUNCTION_ASYNC_NONE             = 0x0,
+
+    // The function uses the async calling convention. ELT callbacks for it describe
+    // physical execution segments: a suspension ends a segment with a Leave, and a
+    // resumption starts a new segment with an Enter.
+    COR_PRF_FUNCTION_ASYNC_CALL             = 0x1,
+
+    // The function is the async variant of a Task-returning method.
+    COR_PRF_FUNCTION_ASYNC_VARIANT          = 0x2,
+
+    // The function is a runtime-generated adapter between the Task-returning and
+    // async variants. Its IL does not come from metadata.
+    COR_PRF_FUNCTION_ASYNC_THUNK            = 0x4,
+
+    // The function is a runtime-generated stub that resumes a suspended async method.
+    COR_PRF_FUNCTION_ASYNC_RESUMPTION_STUB  = 0x8,
+} COR_PRF_FUNCTION_ASYNC_FLAGS;
+
+/*
+ * Describes what an ELT callback for an async calling convention function represents.
+ */
+typedef enum
+{
+    // An Enter for an initial call, a Leave for a completed call, or any callback for a
+    // function that does not use the async calling convention.
+    COR_PRF_ELT_ASYNC_NONE                  = 0,
+
+    // An Enter that resumes a previously suspended invocation.
+    COR_PRF_ELT_ASYNC_RESUME                = 1,
+
+    // A Leave that suspends the invocation. The continuation returned with this state is
+    // usually the function's own, and a later Enter with COR_PRF_ELT_ASYNC_RESUME, possibly
+    // on another thread, continues the invocation. A function can instead forward a callee's
+    // continuation when it suspends, for example a CoreLib helper that ends in a tail await.
+    // Such a suspension is not followed by a resumption of the forwarding function.
+    COR_PRF_ELT_ASYNC_SUSPEND               = 2,
+} COR_PRF_ELT_ASYNC_STATE;
+
+[
+    object,
+    uuid(880E299D-8BBC-4432-B841-E48506C66AAB),
+    pointer_default(unique),
+    local
+]
+interface ICorProfilerInfo16 : ICorProfilerInfo15
+{
+    /*
+     * Returns COR_PRF_FUNCTION_ASYNC_FLAGS for functionId and, when one exists and has
+     * been created, the FunctionID of its counterpart: the Task-returning method for an
+     * async variant, or the async variant for a Task-returning method. The counterpart
+     * is 0 when there is none.
+     */
+    HRESULT GetFunctionAsyncInfo(
+        [in]  FunctionID functionId,
+        [out] DWORD *pdwFlags,
+        [out] FunctionID *pCounterpartFunctionId);
+
+    /*
+     * Called from inside a FunctionEnter3WithInfo or FunctionLeave3WithInfo callback.
+     * Reports whether the callback resumes or suspends an async invocation and, for
+     * those, the continuation object passed to or returned by the function. The
+     * continuation ObjectID is only valid for the duration of the callback; it is not a
+     * stable identifier for correlating a suspension with its resumption.
+     *
+     * Returns E_NOTIMPL on platforms where the runtime cannot report this state.
+     */
+    HRESULT GetELTAsyncState(
+        [in]  FunctionID functionId,
+        [in]  COR_PRF_ELT_INFO eltInfo,
+        [out] COR_PRF_ELT_ASYNC_STATE *pState,
+        [out] ObjectID *pContinuation);
+}
+
+/*
 * This interface lets you iterate over methods in the runtime.
 */
 

@@ -505,6 +505,75 @@ LPVOID ProfileArgIterator::GetReturnBufferAddr(void)
     return &(pData->rax);
 }
 
+/*
+ * ProfileGetAsyncContinuationArg
+ *
+ * Returns the async continuation argument from an Enter probe without modifying the
+ * platform specific data.
+ *
+ * Returns:
+ *    The continuation, or NULL for an initial call, any other probe, or a method that
+ *    does not use the async calling convention.
+ */
+LPVOID ProfileGetAsyncContinuationArg(void * platformSpecificHandle, MetaSig * pSig)
+{
+    WRAPPER_NO_CONTRACT;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = (PROFILE_PLATFORM_SPECIFIC_DATA*)platformSpecificHandle;
+
+    if ((pData->flags & PROFILE_ENTER) == 0)
+    {
+        return NULL;
+    }
+
+    ArgIterator argIterator(pSig);
+    if (!argIterator.HasAsyncContinuation())
+    {
+        return NULL;
+    }
+
+    int argOffset = argIterator.GetAsyncContinuationArgOffset();
+    _ASSERTE(!TransitionBlock::IsStackArgumentOffset(argOffset));
+    unsigned int regStructOfs = (argOffset - TransitionBlock::GetOffsetOfArgumentRegisters());
+    _ASSERTE(regStructOfs < ARGUMENTREGISTERS_SIZE);
+
+#ifdef UNIX_AMD64_ABI
+    return *(LPVOID*)((LPBYTE)&pData->rdi + regStructOfs);
+#else
+    // enregistered args are homed relative to profiledRsp by the JIT before the Enter probe
+    return *(LPVOID*)((LPBYTE)pData->profiledRsp + regStructOfs);
+#endif // UNIX_AMD64_ABI
+}
+
+#define PROFILE_ASYNC_SUSPEND 0x8
+
+void ProfileProcessAsyncSuspendMarker(void * platformSpecificHandle)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = (PROFILE_PLATFORM_SPECIFIC_DATA*)platformSpecificHandle;
+    if (((UINT_PTR)pData->profiledRsp & 1) != 0)
+    {
+        pData->profiledRsp = (void*)((UINT_PTR)pData->profiledRsp & ~(UINT_PTR)1);
+        pData->flags |= PROFILE_ASYNC_SUSPEND;
+    }
+}
+
+LPVOID ProfileGetAsyncSuspendContinuation(void * platformSpecificHandle)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = (PROFILE_PLATFORM_SPECIFIC_DATA*)platformSpecificHandle;
+    if ((pData->flags & PROFILE_ASYNC_SUSPEND) == 0)
+    {
+        return NULL;
+    }
+
+    return (LPVOID)pData->rax;
+}
+
+#undef PROFILE_ASYNC_SUSPEND
+
 #undef PROFILE_ENTER
 #undef PROFILE_LEAVE
 #undef PROFILE_TAILCALL

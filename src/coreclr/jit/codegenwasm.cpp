@@ -4420,7 +4420,7 @@ void CodeGen::genEmitGSCookieCheck(bool tailCall)
 }
 
 #ifdef PROFILING_SUPPORTED
-void CodeGen::genProfilingLeaveCallback(unsigned helper)
+void CodeGen::genProfilingLeaveCallback(unsigned helper, bool isAsyncSuspend)
 {
     // Profiler ELT hooks are not yet implemented on WASM. The matching enter callback in
     // genFnProlog is already skipped (#if !TARGET_WASMARCH), so emit nothing here rather than

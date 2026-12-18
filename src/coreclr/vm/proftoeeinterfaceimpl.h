@@ -125,6 +125,28 @@ public:
     LPVOID GetReturnBufferAddr(void);
 };
 
+//
+// Returns the async continuation argument of a method using the async calling convention
+// from an Enter probe, or NULL for an initial call, any other probe, or an unsupported
+// platform. Unlike ProfileArgIterator, this does not modify the platform specific data,
+// so pointers previously returned by GetFunctionEnter3Info remain valid.
+//
+extern LPVOID ProfileGetAsyncContinuationArg(void * platformSpecificHandle, MetaSig * pSig);
+
+//
+// Platform specific accessors for Runtime Async suspension Leave callbacks.
+//
+// The JIT marks a suspension Leave by setting bit 0 of the caller SP argument it passes
+// to the Leave helper. ProfileProcessAsyncSuspendMarker removes that marker from the
+// platform specific data and records it in the flags, so it must run before anything
+// else consumes the data. ProfileGetAsyncSuspendContinuation then returns the
+// continuation the JIT passes in the integer return register for a suspension Leave,
+// or NULL for any other callback; it and ProfileGetAsyncContinuationArg are only
+// implemented on x64 and Arm64. The JIT does not mark Leave callbacks elsewhere.
+//
+extern void ProfileProcessAsyncSuspendMarker(void * platformSpecificHandle);
+extern LPVOID ProfileGetAsyncSuspendContinuation(void * platformSpecificHandle);
+
 //---------------------------------------------------------------------------------------
 // This helper class wraps a loader heap which can be used to allocate
 // memory for IL after the current module.
@@ -150,7 +172,7 @@ typedef struct _PROFILER_STACK_WALK_DATA PROFILER_STACK_WALK_DATA;
 // from the profiler implementation.  The profiler will call back on the v-table
 // to get at EE internals as required.
 
-class ProfToEEInterfaceImpl : public ICorProfilerInfo15
+class ProfToEEInterfaceImpl : public ICorProfilerInfo16
 {
 private:
     ProfilerInfo *m_pProfilerInfo;
@@ -744,6 +766,21 @@ public:
         void* callbackState);
 
     // end ICorProfilerInfo15
+
+    // begin ICorProfilerInfo16
+
+    COM_METHOD GetFunctionAsyncInfo(
+        FunctionID functionId,
+        DWORD *pdwFlags,
+        FunctionID *pCounterpartFunctionId);
+
+    COM_METHOD GetELTAsyncState(
+        FunctionID functionId,
+        COR_PRF_ELT_INFO eltInfo,
+        COR_PRF_ELT_ASYNC_STATE *pState,
+        ObjectID *pContinuation);
+
+    // end ICorProfilerInfo16
 
 protected:
 

@@ -318,6 +318,57 @@ LPVOID ProfileArgIterator::GetReturnBufferAddr(void)
     return nullptr;
 }
 
+LPVOID ProfileGetAsyncContinuationArg(void * platformSpecificHandle, MetaSig * pSig)
+{
+    WRAPPER_NO_CONTRACT;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = reinterpret_cast<PROFILE_PLATFORM_SPECIFIC_DATA*>(platformSpecificHandle);
+
+    if ((pData->flags & PROFILE_ENTER) == 0)
+    {
+        return nullptr;
+    }
+
+    ArgIterator argIterator(pSig);
+    if (!argIterator.HasAsyncContinuation())
+    {
+        return nullptr;
+    }
+
+    int argOffset = argIterator.GetAsyncContinuationArgOffset();
+    _ASSERTE(TransitionBlock::IsArgumentRegisterOffset(argOffset));
+    return *(LPVOID*)((LPBYTE)&pData->argumentRegisters + (argOffset - TransitionBlock::GetOffsetOfArgumentRegisters()));
+}
+
+#define PROFILE_ASYNC_SUSPEND 0x8
+
+void ProfileProcessAsyncSuspendMarker(void * platformSpecificHandle)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = reinterpret_cast<PROFILE_PLATFORM_SPECIFIC_DATA*>(platformSpecificHandle);
+    if (((UINT_PTR)pData->profiledSp & 1) != 0)
+    {
+        pData->profiledSp = (void*)((UINT_PTR)pData->profiledSp & ~(UINT_PTR)1);
+        pData->flags |= PROFILE_ASYNC_SUSPEND;
+    }
+}
+
+LPVOID ProfileGetAsyncSuspendContinuation(void * platformSpecificHandle)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    PROFILE_PLATFORM_SPECIFIC_DATA* pData = reinterpret_cast<PROFILE_PLATFORM_SPECIFIC_DATA*>(platformSpecificHandle);
+    if ((pData->flags & PROFILE_ASYNC_SUSPEND) == 0)
+    {
+        return nullptr;
+    }
+
+    return (LPVOID)pData->argumentRegisters.x[0];
+}
+
+#undef PROFILE_ASYNC_SUSPEND
+
 #undef PROFILE_ENTER
 #undef PROFILE_LEAVE
 #undef PROFILE_TAILCALL
