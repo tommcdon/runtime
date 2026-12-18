@@ -23,6 +23,7 @@
 #include "releaseondetach/releaseondetach.h"
 #include "runtimeasyncapis/runtimeasyncapisprofiler.h"
 #include "runtimeasyncelt/runtimeasynceltprofiler.h"
+#include "runtimeasyncstacks/runtimeasyncstacksprofiler.h"
 #include "runtimeasynctypes/runtimeasynctypesprofiler.h"
 #include "transitions/transitions.h"
 #include "multiple/multiple.h"
@@ -142,6 +143,10 @@ HRESULT STDMETHODCALLTYPE ClassFactory::CreateInstance(IUnknown *pUnkOuter, REFI
     else if (clsid == RuntimeAsyncELTProfiler::GetClsid())
     {
         profiler = new RuntimeAsyncELTProfiler();
+    }
+    else if (clsid == RuntimeAsyncStacksProfiler::GetClsid())
+    {
+        profiler = new RuntimeAsyncStacksProfiler();
     }
     else if (clsid == RuntimeAsyncTypesProfiler::GetClsid())
     {

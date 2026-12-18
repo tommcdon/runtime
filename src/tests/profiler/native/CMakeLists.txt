@@ -42,6 +42,7 @@ set(SOURCES
     releaseondetach/releaseondetach.cpp
     runtimeasyncapis/runtimeasyncapisprofiler.cpp
     runtimeasyncelt/runtimeasynceltprofiler.cpp
+    runtimeasyncstacks/runtimeasyncstacksprofiler.cpp
     runtimeasynctypes/runtimeasynctypesprofiler.cpp
     transitions/transitions.cpp
     profiler.def
